@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bird ID</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef6ee;--card:#fff;--ink:#17301f;--mut:#5c7163;--acc:#2e7d4f;--acc2:#f2b705;--line:#d7e5d8}
+@media(prefers-color-scheme:dark){:root{--bg:#101812;--card:#1a261d;--ink:#e8f3ea;--mut:#a7bdac;--line:#2c3d30}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+body.embedded{padding-top:76px}
+header{padding:20px 18px 8px;max-width:880px;margin:auto}
+h1{margin:0;font-size:34px}header p{color:var(--mut);margin:6px 0 0}
+main{max-width:880px;margin:auto;padding:12px 18px 40px}
+.tabs{display:flex;gap:8px;margin:10px 0 14px;flex-wrap:wrap}
+button,.filebtn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:12px 18px;font-size:16px;cursor:pointer}
+button.active{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.primary{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:700}
+button:disabled{opacity:.55}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;margin:12px 0}
+.big{font-size:20px;text-align:center;padding:22px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+input[type=file]{display:none}
+label.check{display:flex;gap:8px;align-items:center;color:var(--mut)}
+.status{color:var(--mut);min-height:24px;margin-top:10px}
+.result{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.result:last-child{border-bottom:0}.name{font-weight:750;font-size:18px}.sci{color:var(--mut);font-style:italic}
+.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:7px;min-width:180px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+.pct{font-weight:800;white-space:nowrap}.small{color:var(--mut);font-size:14px}
+a{color:var(--acc)} .hidden{display:none} img.preview{max-width:100%;border-radius:16px;margin-top:12px}
+footer{max-width:880px;margin:auto;padding:0 18px 34px;color:var(--mut);font-size:13px;line-height:1.5}
+.recording{background:#b3261e!important;color:#fff!important;border-color:#b3261e!important}
+</style></head><body>
+<header><h1>🐦 Bird ID</h1><p>Unlimited sound and photo identification, running on your own hardware. No ads, no account, no per-ID limit.</p>
+<p class="small" id="health">Checking the Windows identification worker…</p></header>
+<main>
+<div class="tabs">
+<button id="tab-sound" class="active">🎙️ Sound</button>
+<button id="tab-photo">📷 Photo</button>
+<button id="tab-life">📒 Life List</button>
+</div>
+
+<section id="panel-sound" class="card">
+<div class="big">Hear a bird? Record a few seconds.<br><span class="small">BirdNET+ V3 checks 3-second windows across the whole clip.</span></div>
+<div class="row" style="justify-content:center">
+<button id="record" class="primary">● Start recording</button>
+<label class="filebtn" for="audioFile">Upload audio</label><input id="audioFile" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.webm">
+</div>
+<div class="row" style="justify-content:center;margin-top:14px">
+<label class="check"><input type="checkbox" id="useLoc" checked> Use my location + season to rank likely species</label>
+</div>
+<audio id="audioPreview" controls class="hidden" style="width:100%;margin-top:14px"></audio>
+<div id="soundStatus" class="status"></div><div id="soundResults"></div>
+</section>
+
+<section id="panel-photo" class="card hidden">
+<div class="big">Send in a bird photo.<br><span class="small">WingCLIP compares it against 11,167 species on the Windows PC.</span></div>
+<div class="row" style="justify-content:center">
+<label class="filebtn primary" for="photoFile" style="background:var(--acc);color:#fff">📷 Take / choose photo</label>
+<input id="photoFile" type="file" accept="image/*" capture="environment">
+</div>
+<img id="photoPreview" class="preview hidden" alt="Selected bird photo">
+<div id="photoStatus" class="status"></div><div id="photoResults"></div>
+</section>
+
+<section id="panel-life" class="card hidden">
+<div class="row" style="justify-content:space-between"><h2 style="margin:0">Life List</h2><a href="/api/life-list.csv">Export CSV</a></div>
+<p class="small">Saved from identification results. Stored on the NUC, not in the cloud.</p>
+<div id="lifeList"></div>
+</section>
+</main>
+<footer>
+Sound ID: BirdNET+ V3.0 (Cornell Lab of Ornithology / BirdNET team), model weights Apache-2.0.
+Photo ID: WingCLIP-0.3 weights CC BY-NC 4.0, trained on iNaturalist Open Data; personal, non-commercial use.
+Identifications are suggestions — look-alikes happen, especially from a blurry photo or a distant call.
+</footer>
+<script>
+if(window.self!==window.top)document.body.classList.add('embedded');
+const $=id=>document.getElementById(id);
+for(const n of ['sound','photo','life']){$('tab-'+n).onclick=()=>{for(const m of ['sound','photo','life']){$('panel-'+m).classList.toggle('hidden',m!==n);$('tab-'+m).classList.toggle('active',m===n)}if(n==='life')loadLife()}}
+fetch('/api/health').then(r=>r.json()).then(h=>{$('health').textContent=h.worker_ok?`Worker ready on ${h.worker_host||'Windows PC'} · sound ${h.sound_model||''} · photo ${h.photo_model||''}`:'⚠️ Windows worker is offline — identifications will fail until FREEHPGAMER is awake.'}).catch(()=>$('health').textContent='⚠️ Could not check worker status.');
+
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function resultHTML(r,kind){
+ const pct=Math.round((r.confidence||0)*100);
+ const q=encodeURIComponent(r.common_name||r.species||'bird');
+ return `<div class="result"><div style="flex:1"><div class="name">${esc(r.common_name||r.species)}</div>
+ <div class="sci">${esc(r.scientific_name||'')}</div>
+ ${r.when?`<div class="small">Heard at ${esc(r.when)}</div>`:''}
+ ${r.geo_note?`<div class="small">${esc(r.geo_note)}</div>`:''}
+ <div class="bar"><i style="width:${Math.min(100,pct)}%"></i></div>
+ <div class="small"><a target="_blank" rel="noopener" href="https://ebird.org/search?q=${q}">eBird</a> · <a target="_blank" rel="noopener" href="https://en.wikipedia.org/w/index.php?search=${q}">Wikipedia</a>
+ · <button data-save='${esc(JSON.stringify({common_name:r.common_name||r.species,scientific_name:r.scientific_name||'',kind,confidence:r.confidence||0}))}'>Save to Life List</button></div></div>
+ <div class="pct">${pct}%</div></div>`;
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-save]');if(!b)return;
+ b.disabled=true;b.textContent='Saving…';
+ const r=await fetch('/api/life-list',{method:'POST',headers:{'Content-Type':'application/json'},body:b.dataset.save});
+ b.textContent=r.ok?'✓ Saved':'Save failed';
+});
+async function identify(kind,file,statusEl,resultsEl){
+ if(!file)return;
+ statusEl.textContent='Sending to the Windows PC… identifying (first run can take a bit while models load).';
+ resultsEl.innerHTML='';
+ let url='/api/identify/'+kind;
+ if(kind==='audio'&&$('useLoc').checked&&navigator.geolocation){
+   try{const p=await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(res,rej,{timeout:4000}));
+   url+=`?lat=${p.coords.latitude}&lon=${p.coords.longitude}`;}catch(e){}
+ }
+ const t0=Date.now();
+ try{
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':file.type||'application/octet-stream','X-Filename':file.name||kind},body:file});
+  const d=await r.json();
+  if(!r.ok)throw new Error(d.error||r.statusText);
+  const secs=((Date.now()-t0)/1000).toFixed(1);
+  statusEl.textContent=d.results?.length?`Done in ${secs}s · ${d.model||''}${d.note?' · '+d.note:''}`:`No confident match in ${secs}s. Try a longer/clearer recording or a closer photo.`;
+  resultsEl.innerHTML=(d.results||[]).map(x=>resultHTML(x,kind)).join('');
+ }catch(err){statusEl.textContent='⚠️ '+err.message}
+}
+$('audioFile').onchange=e=>{const f=e.target.files[0];if(f){$('audioPreview').src=URL.createObjectURL(f);$('audioPreview').classList.remove('hidden');identify('audio',f,$('soundStatus'),$('soundResults'))}};
+$('photoFile').onchange=e=>{const f=e.target.files[0];if(f){$('photoPreview').src=URL.createObjectURL(f);$('photoPreview').classList.remove('hidden');identify('photo',f,$('photoStatus'),$('photoResults'))}};
+
+let recorder=null,chunks=[],recStart=0,recTimer=null;
+$('record').onclick=async()=>{
+ if(recorder&&recorder.state==='recording'){recorder.stop();return}
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  chunks=[];recorder=new MediaRecorder(stream);
+  recorder.ondataavailable=e=>chunks.push(e.data);
+  recorder.onstop=()=>{clearInterval(recTimer);stream.getTracks().forEach(t=>t.stop());
+    $('record').textContent='● Start recording';$('record').classList.remove('recording');
+    const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});
+    const f=new File([blob],'recording.'+(blob.type.includes('mp4')?'m4a':'webm'),{type:blob.type});
+    $('audioPreview').src=URL.createObjectURL(blob);$('audioPreview').classList.remove('hidden');
+    identify('audio',f,$('soundStatus'),$('soundResults'));};
+  recorder.start();recStart=Date.now();
+  $('record').classList.add('recording');
+  recTimer=setInterval(()=>{$('record').textContent=`■ Stop · ${Math.floor((Date.now()-recStart)/1000)}s`},250);
+  $('soundStatus').textContent='Listening… tap Stop when the bird finishes.';
+ }catch(e){$('soundStatus').textContent='⚠️ Microphone unavailable: '+e.message}
+};
+async function loadLife(){
+ const d=await (await fetch('/api/life-list')).json();
+ $('lifeList').innerHTML=d.length?d.map(x=>`<div class="result"><div><div class="name">${esc(x.common_name)}</div><div class="sci">${esc(x.scientific_name)}</div><div class="small">${esc(x.kind)} · ${esc(x.saved_at)}</div></div><button data-del="${esc(x.id)}">Remove</button></div>`).join(''):'<p class="small">Nothing saved yet — identify a bird and tap Save.</p>';
+}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-del]');if(!b)return;await fetch('/api/life-list/'+b.dataset.del,{method:'DELETE'});loadLife()});
+</script></body></html>

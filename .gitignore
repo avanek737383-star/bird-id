@@ -1,0 +1,7 @@
+config.json
+data/
+models/
+*.log
+__pycache__/
+inspect_birdnet.py
+test_birdnet_load.py
