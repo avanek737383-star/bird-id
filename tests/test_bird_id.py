@@ -25,6 +25,9 @@ def test_page_has_tabs_and_attribution():
     html = (Path(__file__).parent.parent / "public" / "index.html").read_text()
     for needle in ("tab-sound", "tab-photo", "tab-life", "BirdNET", "WingCLIP", "CC BY-NC"):
         assert needle in html
+    # Tabs stay centered on one line (Andrew, Dec 15, 2026 phone check).
+    assert "flex-wrap:nowrap;justify-content:center" in html
+    assert ".tabs button{flex:1 1 0" in html
 
 
 def test_life_list_roundtrip(tmp_path, monkeypatch):

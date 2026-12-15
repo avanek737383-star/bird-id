@@ -55,4 +55,5 @@ Deps: `pip install birdnet onnxruntime pillow` + ffmpeg on PATH.
   look-alike species can fool it. Location reranking helps, never hides.
 - If FREEHPGAMER is asleep/off, the page says so instead of hanging.
 
-Version: see `VERSION`.
+Version: see `VERSION` (1.0.1 centers the Sound / Photo / Life List tabs
+on one line on phones).
